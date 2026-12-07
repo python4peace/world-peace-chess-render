@@ -146,23 +146,38 @@
   else start();
 })();
 
-/* ---- Piece alignment fix: white pawns in front, every piece sits on the bottom of its square ---- */
+/* ===== ROYAL POLISH v1: every piece stands on the bottom edge of its square; pawns in front of the back row ===== */
 (function () {
   'use strict';
-  if (window.royalPiecesFixLoaded) return;
-  window.royalPiecesFixLoaded = true;
+  if (window.royalPolishLoaded) return;
+  window.royalPolishLoaded = true;
 
-  var BASE_GAP = 4;              // % of the square left under each piece. Raise it to lift pieces.
-  var cache = {};                // image src -> fraction of image height where the visible art ends
+  var GAP = 3;   // % of the square left under each piece (raise to lift pieces, lower to push them down)
 
+  var css = `
+:root{--piece-w:96%;--pawn-scale:1}
+#board,#board .sq{overflow:visible!important;contain:none!important}
+#board .sq{isolation:auto!important;transform:none!important;z-index:auto!important}
+*:has(> #board),*:has(> * > #board),*:has(> * > * > #board){overflow:visible!important}
+#board{margin-top:14%!important;position:relative}
+#board .sq img.pc,#board .sq img.pc[data-key],#board.royal-fit .sq img.pc,#board.royal-fit .sq img.pc[data-key]{
+  position:absolute!important;left:50%!important;width:var(--piece-w)!important;height:auto!important;
+  max-width:none!important;max-height:none!important;object-fit:contain!important;
+  transform:translateX(-50%)!important;pointer-events:none!important;
+  filter:drop-shadow(0 5px 4px rgba(0,0,0,.5))}
+#board .sq:hover img.pc{transform:translateX(-50%) translateY(-3px)!important;
+  filter:drop-shadow(0 9px 7px rgba(0,0,0,.55)) drop-shadow(0 0 10px rgba(255,214,102,.5))!important}
+#board .sq.has-royal::before{content:"";position:absolute;left:24%;right:24%;bottom:2%;height:10%;border-radius:50%;
+  background:radial-gradient(ellipse at center,rgba(0,0,0,.42),rgba(0,0,0,0) 70%);z-index:1;pointer-events:none}
+#board .sq.legal::after,#board .sq.legal:after{z-index:900!important}
+#board .sq.selected{box-shadow:inset 0 0 0 4px #f2c14e,inset 0 0 26px rgba(255,241,168,.85)!important}
+`;
   var st = document.createElement('style');
-  st.id = 'royal-pieces-fix';
-  st.textContent =
-    '#board .sq{isolation:auto!important;z-index:auto!important;transform:none!important;overflow:visible!important}' +
-    '#board .sq img{position:absolute!important;left:50%!important;transform:translateX(-50%)!important;' +
-    'width:var(--piece-w,100%)!important;height:auto!important;max-width:none!important;max-height:none!important}';
+  st.id = 'royal-polish-css';
+  st.textContent = css;
   document.head.appendChild(st);
 
+  var cache = {};
   function visibleBottom(img) {
     var src = img.currentSrc || img.src;
     if (cache[src] !== undefined) return cache[src];
@@ -173,47 +188,57 @@
       c.width = w; c.height = h;
       var x = c.getContext('2d', { willReadFrequently: true });
       x.drawImage(img, 0, 0);
-      var d = x.getImageData(0, 0, w, h).data, row;
-      for (row = h - 1; row >= 0; row--) {
+      var d = x.getImageData(0, 0, w, h).data;
+      for (var row = h - 1; row >= 0; row--) {
         for (var col = 0; col < w; col++) {
-          if (d[(row * w + col) * 4 + 3] > 24) { cache[src] = (row + 1) / h; return cache[src]; }
+          if (d[(row * w + col) * 4 + 3] > 60) { cache[src] = (row + 1) / h; return cache[src]; }
         }
       }
-    } catch (e) { /* tainted canvas: leave piece as is */ }
+    } catch (e) { /* canvas blocked: fall back to the theme's own position */ }
     cache[src] = 1;
     return 1;
   }
 
-  function place(img, idx) {
+  function align(img) {
     var fb = visibleBottom(img);
-    if (fb === null) { img.addEventListener('load', run, { once: true }); return; }
-    var wFrac = 1;
+    if (fb === null) { img.addEventListener('load', schedule, { once: true }); return; }
     var pw = getComputedStyle(document.documentElement).getPropertyValue('--piece-w').trim();
-    if (pw.slice(-1) === '%') wFrac = parseFloat(pw) / 100 || 1;
+    var wFrac = (pw.slice(-1) === '%' ? parseFloat(pw) / 100 : 1) || 1;
     var heightInSquares = (img.naturalHeight / img.naturalWidth) * wFrac;
-    var bottomPct = -((1 - fb) * heightInSquares * 100) + BASE_GAP;
+    var bottomPct = -((1 - fb) * heightInSquares * 100) + GAP;
     img.style.setProperty('bottom', bottomPct.toFixed(2) + '%', 'important');
-    img.style.setProperty('z-index', String(10 + Math.floor(idx / 8)), 'important');
   }
 
-  function run() {
+  function layout() {
     var board = document.getElementById('board');
     if (!board) return;
     var squares = board.querySelectorAll('.sq');
     for (var i = 0; i < squares.length; i++) {
-      var img = squares[i].querySelector('img');
-      if (img) place(img, i);
+      var img = squares[i].querySelector('img.pc');
+      if (!img) continue;
+      var row = Math.floor(i / 8);
+      var key = img.getAttribute('data-key') || '';
+      var pawn = /P$/.test(key);
+      // lower rows in front; a pawn also stands in front of the piece on the row right below it
+      img.style.setProperty('z-index', String(100 + row * 10 + (pawn ? 15 : 0)), 'important');
+      align(img);
     }
+  }
+
+  var queued = false;
+  function schedule() {
+    if (queued) return;
+    queued = true;
+    requestAnimationFrame(function () { queued = false; layout(); });
   }
 
   function start() {
     var board = document.getElementById('board');
     if (!board) return;
-    run();
-    new MutationObserver(run).observe(board, { childList: true, subtree: true });
-    window.addEventListener('resize', run);
+    layout();
+    new MutationObserver(schedule).observe(board, { childList: true, subtree: true });
+    window.addEventListener('load', schedule);
   }
-
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);
   else start();
 })();
