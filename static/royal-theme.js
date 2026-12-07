@@ -145,3 +145,75 @@
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);
   else start();
 })();
+
+/* ---- Piece alignment fix: white pawns in front, every piece sits on the bottom of its square ---- */
+(function () {
+  'use strict';
+  if (window.royalPiecesFixLoaded) return;
+  window.royalPiecesFixLoaded = true;
+
+  var BASE_GAP = 4;              // % of the square left under each piece. Raise it to lift pieces.
+  var cache = {};                // image src -> fraction of image height where the visible art ends
+
+  var st = document.createElement('style');
+  st.id = 'royal-pieces-fix';
+  st.textContent =
+    '#board .sq{isolation:auto!important;z-index:auto!important;transform:none!important;overflow:visible!important}' +
+    '#board .sq img{position:absolute!important;left:50%!important;transform:translateX(-50%)!important;' +
+    'width:var(--piece-w,100%)!important;height:auto!important;max-width:none!important;max-height:none!important}';
+  document.head.appendChild(st);
+
+  function visibleBottom(img) {
+    var src = img.currentSrc || img.src;
+    if (cache[src] !== undefined) return cache[src];
+    var w = img.naturalWidth, h = img.naturalHeight;
+    if (!w || !h) return null;
+    try {
+      var c = document.createElement('canvas');
+      c.width = w; c.height = h;
+      var x = c.getContext('2d', { willReadFrequently: true });
+      x.drawImage(img, 0, 0);
+      var d = x.getImageData(0, 0, w, h).data, row;
+      for (row = h - 1; row >= 0; row--) {
+        for (var col = 0; col < w; col++) {
+          if (d[(row * w + col) * 4 + 3] > 24) { cache[src] = (row + 1) / h; return cache[src]; }
+        }
+      }
+    } catch (e) { /* tainted canvas: leave piece as is */ }
+    cache[src] = 1;
+    return 1;
+  }
+
+  function place(img, idx) {
+    var fb = visibleBottom(img);
+    if (fb === null) { img.addEventListener('load', run, { once: true }); return; }
+    var wFrac = 1;
+    var pw = getComputedStyle(document.documentElement).getPropertyValue('--piece-w').trim();
+    if (pw.slice(-1) === '%') wFrac = parseFloat(pw) / 100 || 1;
+    var heightInSquares = (img.naturalHeight / img.naturalWidth) * wFrac;
+    var bottomPct = -((1 - fb) * heightInSquares * 100) + BASE_GAP;
+    img.style.setProperty('bottom', bottomPct.toFixed(2) + '%', 'important');
+    img.style.setProperty('z-index', String(10 + Math.floor(idx / 8)), 'important');
+  }
+
+  function run() {
+    var board = document.getElementById('board');
+    if (!board) return;
+    var squares = board.querySelectorAll('.sq');
+    for (var i = 0; i < squares.length; i++) {
+      var img = squares[i].querySelector('img');
+      if (img) place(img, i);
+    }
+  }
+
+  function start() {
+    var board = document.getElementById('board');
+    if (!board) return;
+    run();
+    new MutationObserver(run).observe(board, { childList: true, subtree: true });
+    window.addEventListener('resize', run);
+  }
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);
+  else start();
+})();
