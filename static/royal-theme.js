@@ -146,20 +146,20 @@
   else start();
 })();
 
-/* ===== ROYAL POLISH v6: every piece stands on the bottom edge of its square; pawns in front of the back row ===== */
+/* ===== ROYAL POLISH v7: every piece stands on the bottom edge of its square; pawns in front of the back row ===== */
 (function () {
   'use strict';
   if (window.royalPolishLoaded) return;
   window.royalPolishLoaded = true;
 
   var GAP = 3;        // % of the square left under each piece (raise to lift pieces, lower to push them down)
-  var WP_UP_IN = 0.5;  // WHITE pawns: move forward (up the board) by this many INCHES. Bigger = more forward.
+  var WP_UP = 18;     // WHITE pawns: move forward by this % of a square (same position as before).
   var WP_SCALE = 0.86;   // WHITE pawns: size (1 = full). Smaller keeps the pawn head from hanging over the third square.
   var BACK_W = 0.95;   // WHITE back row (K Q R B N): width, 1 = same as black pieces.
-  var BACK_H = 0.78;   // WHITE back row: height. Bases stay put, heads come down so the pawns stand clear of them.
+  var BACK_H = null;   // WHITE back row height: null = AUTO-FIT so every head stops just below the pawns (bases stay put). Or a number like .7
   var WP_ROT = null;  // WHITE pawns only: null = straighten automatically; or a number of degrees to rotate (try -8, 8 ...)
                       // try values live in the browser console:
-                      //   document.documentElement.style.setProperty('--wp-up','60'); document.documentElement.style.setProperty('--back-h','.7'); royalRelayout()
+                      //   document.documentElement.style.setProperty('--wp-up','18'); document.documentElement.style.setProperty('--back-h','.6'); royalRelayout()
 
   var css = `
 :root{--piece-w:96%;--pawn-scale:1}
@@ -206,6 +206,23 @@
     return 1;
   }
 
+  var topCache = {};
+  function visibleTop(img) {
+    var src = img.currentSrc || img.src;
+    if (topCache[src] !== undefined) return topCache[src];
+    var w = img.naturalWidth, h = img.naturalHeight, res = 0;
+    try {
+      var c = document.createElement('canvas');
+      c.width = w; c.height = h;
+      var x = c.getContext('2d', { willReadFrequently: true });
+      x.drawImage(img, 0, 0);
+      var d = x.getImageData(0, 0, w, h).data;
+      outer: for (var r = 0; r < h; r++) for (var q = 0; q < w; q++) if (d[(r * w + q) * 4 + 3] > 60) { res = r / h; break outer; }
+    } catch (e) { res = 0; }
+    topCache[src] = res;
+    return res;
+  }
+
   var leanCache = {};
   function leanAngle(img, fb) {
     var src = img.currentSrc || img.src;
@@ -249,7 +266,15 @@
     if (key0 === 'wP') { s = parseFloat(cs0.getPropertyValue('--wp-scale')); if (isNaN(s)) s = WP_SCALE; }
     else if (key0.charAt(0) === 'w') {
       s = parseFloat(cs0.getPropertyValue('--back-w')); if (isNaN(s)) s = BACK_W;
-      sy = parseFloat(cs0.getPropertyValue('--back-h')); if (isNaN(sy)) sy = BACK_H;
+      sy = parseFloat(cs0.getPropertyValue('--back-h'));
+      if (isNaN(sy)) sy = BACK_H;
+      if (sy === null || isNaN(sy)) {
+        var upv = parseFloat(cs0.getPropertyValue('--wp-up')); if (isNaN(upv)) upv = WP_UP;
+        var ft = visibleTop(img);
+        var hvis = (fb - ft) * (img.naturalHeight / img.naturalWidth) * wFrac * s;
+        var avail = 1 + upv / 100 - 0.06;
+        sy = hvis > 0 ? Math.max(0.5, Math.min(1, avail / hvis)) : 1;
+      }
     }
     img.style.setProperty('width', 'calc(var(--piece-w) * ' + s + ')', 'important');
     wFrac = wFrac * s;
@@ -261,8 +286,7 @@
       var cs = getComputedStyle(document.documentElement);
       var up = parseFloat(cs.getPropertyValue('--wp-up'));
       if (isNaN(up)) {
-        var sqPx = img.parentNode.getBoundingClientRect().height || 80;
-        up = WP_UP_IN * 96 / sqPx * 100;
+        up = WP_UP;
       }
       bottomPct += up;
       var rot = parseFloat(cs.getPropertyValue('--wp-rot'));
