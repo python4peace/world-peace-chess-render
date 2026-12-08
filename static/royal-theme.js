@@ -146,7 +146,7 @@
   else start();
 })();
 
-/* ===== ROYAL POLISH v4: every piece stands on the bottom edge of its square; pawns in front of the back row ===== */
+/* ===== ROYAL POLISH v5: every piece stands on the bottom edge of its square; pawns in front of the back row ===== */
 (function () {
   'use strict';
   if (window.royalPolishLoaded) return;
@@ -154,8 +154,8 @@
 
   var GAP = 3;        // % of the square left under each piece (raise to lift pieces, lower to push them down)
   var WP_UP = 18;     // WHITE pawns: move forward (up the board) by this % of a square. Bigger = more forward.
-  var WP_SCALE = 0.75;   // WHITE pawns: size (1 = full). Smaller keeps the pawn head from hanging over the third square.
-  var BACK_SCALE = 0.64; // WHITE back-row pieces (K Q R B N): size. Bases stay put, heads come down. 1 = old size.
+  var WP_SCALE = 0.86;   // WHITE pawns: size (1 = full). Smaller keeps the pawn head from hanging over the third square.
+  var BACK_SCALE = 1.0;  // WHITE back-row pieces (K Q R B N): size. Bases stay put, heads come down. 1 = old size.
   var WP_ROT = null;  // WHITE pawns only: null = straighten automatically; or a number of degrees to rotate (try -8, 8 ...)
                       // try values live in the browser console:
                       //   document.documentElement.style.setProperty('--wp-up','50'); document.documentElement.style.setProperty('--wp-rot','-6'); royalRelayout()
