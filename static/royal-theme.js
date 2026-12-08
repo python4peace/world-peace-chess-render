@@ -146,13 +146,15 @@
   else start();
 })();
 
-/* ===== ROYAL POLISH v1: every piece stands on the bottom edge of its square; pawns in front of the back row ===== */
+/* ===== ROYAL POLISH v2: every piece stands on the bottom edge of its square; pawns in front of the back row ===== */
 (function () {
   'use strict';
   if (window.royalPolishLoaded) return;
   window.royalPolishLoaded = true;
 
-  var GAP = 3;   // % of the square left under each piece (raise to lift pieces, lower to push them down)
+  var GAP = 3;        // % of the square left under each piece (raise to lift pieces, lower to push them down)
+  var WP_DOWN = 25;   // WHITE pawns only: extra % of a square to move them forward (down). 0 = none. You can try values live with:
+                      //   document.documentElement.style.setProperty('--wp-down','40'); royalRelayout()
 
   var css = `
 :root{--piece-w:96%;--pawn-scale:1}
@@ -206,6 +208,10 @@
     var wFrac = (pw.slice(-1) === '%' ? parseFloat(pw) / 100 : 1) || 1;
     var heightInSquares = (img.naturalHeight / img.naturalWidth) * wFrac;
     var bottomPct = -((1 - fb) * heightInSquares * 100) + GAP;
+    if ((img.getAttribute('data-key') || '') === 'wP') {
+      var v = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--wp-down'));
+      bottomPct -= isNaN(v) ? WP_DOWN : v;
+    }
     img.style.setProperty('bottom', bottomPct.toFixed(2) + '%', 'important');
   }
 
@@ -224,6 +230,8 @@
       align(img);
     }
   }
+
+  window.royalRelayout = function () { layout(); };
 
   var queued = false;
   function schedule() {
