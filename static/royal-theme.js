@@ -146,15 +146,17 @@
   else start();
 })();
 
-/* ===== ROYAL POLISH v2: every piece stands on the bottom edge of its square; pawns in front of the back row ===== */
+/* ===== ROYAL POLISH v3: every piece stands on the bottom edge of its square; pawns in front of the back row ===== */
 (function () {
   'use strict';
   if (window.royalPolishLoaded) return;
   window.royalPolishLoaded = true;
 
   var GAP = 3;        // % of the square left under each piece (raise to lift pieces, lower to push them down)
-  var WP_DOWN = 25;   // WHITE pawns only: extra % of a square to move them forward (down). 0 = none. You can try values live with:
-                      //   document.documentElement.style.setProperty('--wp-down','40'); royalRelayout()
+  var WP_UP = 35;     // WHITE pawns only: move them forward (up the board, away from the back row) by this % of a square. 0 = none.
+  var WP_ROT = null;  // WHITE pawns only: null = straighten automatically; or a number of degrees to rotate (try -8, 8 ...)
+                      // try values live in the browser console:
+                      //   document.documentElement.style.setProperty('--wp-up','50'); document.documentElement.style.setProperty('--wp-rot','-6'); royalRelayout()
 
   var css = `
 :root{--piece-w:96%;--pawn-scale:1}
@@ -165,9 +167,9 @@
 #board .sq img.pc,#board .sq img.pc[data-key],#board.royal-fit .sq img.pc,#board.royal-fit .sq img.pc[data-key]{
   position:absolute!important;left:50%!important;width:var(--piece-w)!important;height:auto!important;
   max-width:none!important;max-height:none!important;object-fit:contain!important;
-  transform:translateX(-50%)!important;pointer-events:none!important;
+  transform:translateX(-50%) rotate(var(--rot,0deg))!important;pointer-events:none!important;
   filter:drop-shadow(0 5px 4px rgba(0,0,0,.5))}
-#board .sq:hover img.pc{transform:translateX(-50%) translateY(-3px)!important;
+#board .sq:hover img.pc{transform:translateX(-50%) translateY(-3px) rotate(var(--rot,0deg))!important;
   filter:drop-shadow(0 9px 7px rgba(0,0,0,.55)) drop-shadow(0 0 10px rgba(255,214,102,.5))!important}
 #board .sq.has-royal::before{content:"";position:absolute;left:24%;right:24%;bottom:2%;height:10%;border-radius:50%;
   background:radial-gradient(ellipse at center,rgba(0,0,0,.42),rgba(0,0,0,0) 70%);z-index:1;pointer-events:none}
@@ -201,6 +203,38 @@
     return 1;
   }
 
+  var leanCache = {};
+  function leanAngle(img, fb) {
+    var src = img.currentSrc || img.src;
+    if (leanCache[src] !== undefined) return leanCache[src];
+    var w = img.naturalWidth, h = img.naturalHeight, ang = 0;
+    try {
+      var c = document.createElement('canvas');
+      c.width = w; c.height = h;
+      var x = c.getContext('2d', { willReadFrequently: true });
+      x.drawImage(img, 0, 0);
+      var d = x.getImageData(0, 0, w, h).data;
+      var top = -1, bot = Math.round(fb * h) - 1;
+      for (var r = 0; r < h && top < 0; r++) for (var q = 0; q < w; q++) if (d[(r * w + q) * 4 + 3] > 60) { top = r; break; }
+      var span = bot - top;
+      function centre(r0, r1) {
+        var sum = 0, n = 0;
+        for (var r = Math.round(r0); r < Math.round(r1); r++) for (var q = 0; q < w; q++)
+          if (d[(r * w + q) * 4 + 3] > 60) { sum += q; n++; }
+        return n ? sum / n : null;
+      }
+      var cTop = centre(top + span * 0.10, top + span * 0.30);
+      var cBot = centre(bot - span * 0.25, bot - span * 0.05);
+      if (cTop !== null && cBot !== null && span > 20) {
+        var dy = ((bot - span * 0.15) - (top + span * 0.20));
+        ang = -Math.atan2(cTop - cBot, dy) * 180 / Math.PI;   // rotate back to upright
+        if (Math.abs(ang) < 0.8 || Math.abs(ang) > 25) ang = 0;
+      }
+    } catch (e) { ang = 0; }
+    leanCache[src] = ang;
+    return ang;
+  }
+
   function align(img) {
     var fb = visibleBottom(img);
     if (fb === null) { img.addEventListener('load', schedule, { once: true }); return; }
@@ -209,8 +243,13 @@
     var heightInSquares = (img.naturalHeight / img.naturalWidth) * wFrac;
     var bottomPct = -((1 - fb) * heightInSquares * 100) + GAP;
     if ((img.getAttribute('data-key') || '') === 'wP') {
-      var v = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--wp-down'));
-      bottomPct -= isNaN(v) ? WP_DOWN : v;
+      var cs = getComputedStyle(document.documentElement);
+      var up = parseFloat(cs.getPropertyValue('--wp-up'));
+      bottomPct += isNaN(up) ? WP_UP : up;
+      var rot = parseFloat(cs.getPropertyValue('--wp-rot'));
+      if (isNaN(rot)) rot = (WP_ROT === null) ? leanAngle(img, fb) : WP_ROT;
+      img.style.setProperty('transform-origin', '50% ' + (fb * 100).toFixed(1) + '%', 'important');
+      img.style.setProperty('--rot', rot.toFixed(2) + 'deg');
     }
     img.style.setProperty('bottom', bottomPct.toFixed(2) + '%', 'important');
   }
