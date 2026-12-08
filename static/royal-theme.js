@@ -146,19 +146,20 @@
   else start();
 })();
 
-/* ===== ROYAL POLISH v5: every piece stands on the bottom edge of its square; pawns in front of the back row ===== */
+/* ===== ROYAL POLISH v6: every piece stands on the bottom edge of its square; pawns in front of the back row ===== */
 (function () {
   'use strict';
   if (window.royalPolishLoaded) return;
   window.royalPolishLoaded = true;
 
   var GAP = 3;        // % of the square left under each piece (raise to lift pieces, lower to push them down)
-  var WP_UP = 18;     // WHITE pawns: move forward (up the board) by this % of a square. Bigger = more forward.
+  var WP_UP_IN = 0.5;  // WHITE pawns: move forward (up the board) by this many INCHES. Bigger = more forward.
   var WP_SCALE = 0.86;   // WHITE pawns: size (1 = full). Smaller keeps the pawn head from hanging over the third square.
-  var BACK_SCALE = 1.0;  // WHITE back-row pieces (K Q R B N): size. Bases stay put, heads come down. 1 = old size.
+  var BACK_W = 0.95;   // WHITE back row (K Q R B N): width, 1 = same as black pieces.
+  var BACK_H = 0.78;   // WHITE back row: height. Bases stay put, heads come down so the pawns stand clear of them.
   var WP_ROT = null;  // WHITE pawns only: null = straighten automatically; or a number of degrees to rotate (try -8, 8 ...)
                       // try values live in the browser console:
-                      //   document.documentElement.style.setProperty('--wp-up','50'); document.documentElement.style.setProperty('--wp-rot','-6'); royalRelayout()
+                      //   document.documentElement.style.setProperty('--wp-up','60'); document.documentElement.style.setProperty('--back-h','.7'); royalRelayout()
 
   var css = `
 :root{--piece-w:96%;--pawn-scale:1}
@@ -169,9 +170,9 @@
 #board .sq img.pc,#board .sq img.pc[data-key],#board.royal-fit .sq img.pc,#board.royal-fit .sq img.pc[data-key]{
   position:absolute!important;left:50%!important;width:var(--piece-w)!important;height:auto!important;
   max-width:none!important;max-height:none!important;object-fit:contain!important;
-  transform:translateX(-50%) rotate(var(--rot,0deg))!important;pointer-events:none!important;
+  transform:translateX(-50%) rotate(var(--rot,0deg)) scaleY(var(--sy,1))!important;pointer-events:none!important;
   filter:drop-shadow(0 5px 4px rgba(0,0,0,.5))}
-#board .sq:hover img.pc{transform:translateX(-50%) translateY(-3px) rotate(var(--rot,0deg))!important;
+#board .sq:hover img.pc{transform:translateX(-50%) translateY(-3px) rotate(var(--rot,0deg)) scaleY(var(--sy,1))!important;
   filter:drop-shadow(0 9px 7px rgba(0,0,0,.55)) drop-shadow(0 0 10px rgba(255,214,102,.5))!important}
 #board .sq.has-royal::before{content:"";position:absolute;left:24%;right:24%;bottom:2%;height:10%;border-radius:50%;
   background:radial-gradient(ellipse at center,rgba(0,0,0,.42),rgba(0,0,0,0) 70%);z-index:1;pointer-events:none}
@@ -244,17 +245,26 @@
     var wFrac = (pw.slice(-1) === '%' ? parseFloat(pw) / 100 : 1) || 1;
     var key0 = img.getAttribute('data-key') || '';
     var cs0 = getComputedStyle(document.documentElement);
-    var s = 1;
+    var s = 1, sy = 1;
     if (key0 === 'wP') { s = parseFloat(cs0.getPropertyValue('--wp-scale')); if (isNaN(s)) s = WP_SCALE; }
-    else if (key0.charAt(0) === 'w') { s = parseFloat(cs0.getPropertyValue('--back-scale')); if (isNaN(s)) s = BACK_SCALE; }
+    else if (key0.charAt(0) === 'w') {
+      s = parseFloat(cs0.getPropertyValue('--back-w')); if (isNaN(s)) s = BACK_W;
+      sy = parseFloat(cs0.getPropertyValue('--back-h')); if (isNaN(sy)) sy = BACK_H;
+    }
     img.style.setProperty('width', 'calc(var(--piece-w) * ' + s + ')', 'important');
     wFrac = wFrac * s;
+    img.style.setProperty('--sy', String(sy));
+    if (sy !== 1) img.style.setProperty('transform-origin', '50% ' + (fb * 100).toFixed(1) + '%', 'important');
     var heightInSquares = (img.naturalHeight / img.naturalWidth) * wFrac;
     var bottomPct = -((1 - fb) * heightInSquares * 100) + GAP;
     if ((img.getAttribute('data-key') || '') === 'wP') {
       var cs = getComputedStyle(document.documentElement);
       var up = parseFloat(cs.getPropertyValue('--wp-up'));
-      bottomPct += isNaN(up) ? WP_UP : up;
+      if (isNaN(up)) {
+        var sqPx = img.parentNode.getBoundingClientRect().height || 80;
+        up = WP_UP_IN * 96 / sqPx * 100;
+      }
+      bottomPct += up;
       var rot = parseFloat(cs.getPropertyValue('--wp-rot'));
       if (isNaN(rot)) rot = (WP_ROT === null) ? leanAngle(img, fb) : WP_ROT;
       img.style.setProperty('transform-origin', '50% ' + (fb * 100).toFixed(1) + '%', 'important');
@@ -294,6 +304,7 @@
     layout();
     new MutationObserver(schedule).observe(board, { childList: true, subtree: true });
     window.addEventListener('load', schedule);
+    window.addEventListener('resize', schedule);
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);
   else start();
