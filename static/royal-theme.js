@@ -146,14 +146,16 @@
   else start();
 })();
 
-/* ===== ROYAL POLISH v3: every piece stands on the bottom edge of its square; pawns in front of the back row ===== */
+/* ===== ROYAL POLISH v4: every piece stands on the bottom edge of its square; pawns in front of the back row ===== */
 (function () {
   'use strict';
   if (window.royalPolishLoaded) return;
   window.royalPolishLoaded = true;
 
   var GAP = 3;        // % of the square left under each piece (raise to lift pieces, lower to push them down)
-  var WP_UP = 35;     // WHITE pawns only: move them forward (up the board, away from the back row) by this % of a square. 0 = none.
+  var WP_UP = 18;     // WHITE pawns: move forward (up the board) by this % of a square. Bigger = more forward.
+  var WP_SCALE = 0.75;   // WHITE pawns: size (1 = full). Smaller keeps the pawn head from hanging over the third square.
+  var BACK_SCALE = 0.64; // WHITE back-row pieces (K Q R B N): size. Bases stay put, heads come down. 1 = old size.
   var WP_ROT = null;  // WHITE pawns only: null = straighten automatically; or a number of degrees to rotate (try -8, 8 ...)
                       // try values live in the browser console:
                       //   document.documentElement.style.setProperty('--wp-up','50'); document.documentElement.style.setProperty('--wp-rot','-6'); royalRelayout()
@@ -240,6 +242,13 @@
     if (fb === null) { img.addEventListener('load', schedule, { once: true }); return; }
     var pw = getComputedStyle(document.documentElement).getPropertyValue('--piece-w').trim();
     var wFrac = (pw.slice(-1) === '%' ? parseFloat(pw) / 100 : 1) || 1;
+    var key0 = img.getAttribute('data-key') || '';
+    var cs0 = getComputedStyle(document.documentElement);
+    var s = 1;
+    if (key0 === 'wP') { s = parseFloat(cs0.getPropertyValue('--wp-scale')); if (isNaN(s)) s = WP_SCALE; }
+    else if (key0.charAt(0) === 'w') { s = parseFloat(cs0.getPropertyValue('--back-scale')); if (isNaN(s)) s = BACK_SCALE; }
+    img.style.setProperty('width', 'calc(var(--piece-w) * ' + s + ')', 'important');
+    wFrac = wFrac * s;
     var heightInSquares = (img.naturalHeight / img.naturalWidth) * wFrac;
     var bottomPct = -((1 - fb) * heightInSquares * 100) + GAP;
     if ((img.getAttribute('data-key') || '') === 'wP') {
